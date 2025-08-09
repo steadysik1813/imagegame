@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>단어 매칭 게임</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .card-container {
+            perspective: 1000px;
+        }
+        .card {
+            width: 100px;
+            height: 140px;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.6s;
+            cursor: pointer;
+            user-select: none;
+        }
+        .card.flipped {
+            transform: rotateY(180deg);
+        }
+        .card .back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            padding: 8px;
+            text-align: center;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            background-color: #4CAF50;
+            color: white;
+            transform: rotateY(0deg);
+        }
+        /* Style for the front of the cards when flipped */
+        .card .front {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            padding: 8px;
+            text-align: center;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            color: #333;
+            transform: rotateY(180deg);
+            border: 2px solid #4CAF50;
+        }
+        /* Different colors for word and definition cards */
+        .card[data-type="word"] .front {
+            background-color: #e0f2fe; /* Light blue for words */
+            border-color: #3b82f6;
+        }
+        .card[data-type="definition"] .front {
+            background-color: #fef3e0; /* Light orange for definitions */
+            border-color: #f97316;
+        }
+        .hidden-card {
+            visibility: hidden;
+        }
+        #message-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 20px 40px;
+            border-radius: 12px;
+            z-index: 100;
+            display: none;
+            text-align: center;
+        }
+        .input-group {
+            margin-top: 1rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <!-- 메시지 박스 -->
+    <div id="message-box" class="flex flex-col items-center">
+        <span id="message-text" class="text-xl font-bold"></span>
+        <button id="close-message" class="mt-4 px-6 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-full transition-colors">닫기</button>
+    </div>
+
+    <!-- 메인 컨테이너 -->
+    <div class="bg-white p-8 rounded-xl shadow-lg w-full max-w-2xl">
+        <h1 class="text-3xl font-bold text-center mb-6 text-gray-800">단어 매칭 게임</h1>
+
+        <!-- 입력 섹션 (선생님용) -->
+        <div id="input-section" class="space-y-6">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">단어와 뜻 입력하기</h2>
+            <div id="word-input-container" class="space-y-4">
+                <div class="input-group flex items-center space-x-4">
+                    <input type="text" placeholder="단어" class="word-input w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <input type="text" placeholder="뜻" class="definition-input w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+            
+            <!-- 버튼들을 단어/뜻 입력 칸 아래에 배치 -->
+            <div class="flex space-x-4 mt-6 justify-center">
+                <button id="add-pair-button" class="px-6 py-3 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-full transition-colors shadow-md">
+                    + 단어/뜻 추가
+                </button>
+                <button id="start-game-button" class="px-6 py-3 bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-full transition-colors shadow-md">
+                    시작하기
+                </button>
+            </div>
+            
+            <!-- 시간 제한 입력란은 버튼 아래로 이동 -->
+            <div class="mt-6">
+                <label for="time-limit-input" class="block text-sm font-medium text-gray-700 mb-1">시간 제한 (초, 0은 무제한)</label>
+                <input type="number" id="time-limit-input" placeholder="제한 시간 (초)" value="0" min="0" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+        </div>
+
+        <!-- 게임 섹션 (학생용) -->
+        <div id="game-section" class="hidden text-center space-y-6">
+            <h2 class="text-xl font-semibold text-gray-700">카드를 맞춰보세요!</h2>
+            <div class="text-center">
+                <p class="text-lg font-medium text-gray-600">
+                    <span id="time-remaining" class="font-bold text-red-600"></span>
+                    <span id="timer-display" class="font-bold text-blue-600">0초</span>
+                </p>
+            </div>
+            <div id="card-grid" class="grid gap-4 justify-center"></div>
+            <div class="flex space-x-4 mt-6 justify-center">
+                <button id="restart-game-button" class="px-6 py-3 bg-green-500 hover:bg-green-600 text-white font-bold rounded-full transition-colors shadow-md">
+                    다시하기
+                </button>
+                <button id="end-game-button" class="px-6 py-3 bg-red-500 hover:bg-red-600 text-white font-bold rounded-full transition-colors shadow-md">
+                    종료하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM elements
+        const inputSection = document.getElementById('input-section');
+        const gameSection = document.getElementById('game-section');
+        const wordInputContainer = document.getElementById('word-input-container');
+        const addPairButton = document.getElementById('add-pair-button');
+        const startGameButton = document.getElementById('start-game-button');
+        const cardGrid = document.getElementById('card-grid');
+        const timerDisplay = document.getElementById('timer-display');
+        const timeRemainingDisplay = document.getElementById('time-remaining');
+        const timeLimitInput = document.getElementById('time-limit-input');
+        const restartGameButton = document.getElementById('restart-game-button');
+        const endGameButton = document.getElementById('end-game-button');
+        const messageBox = document.getElementById('message-box');
+        const messageText = document.getElementById('message-text');
+        const closeMessageButton = document.getElementById('close-message');
+
+        // Game state variables
+        let cards = [];
+        let wordPairs = [];
+        let flippedCards = [];
+        let matchedPairs = 0;
+        let timer = null;
+        let timeElapsed = 0;
+        let timeLimit = 0;
+        let isGameRunning = false;
+
+        // Show a custom message box
+        function showMessage(text) {
+            messageText.textContent = text;
+            messageBox.style.display = 'flex';
+        }
+
+        // Hide the custom message box
+        closeMessageButton.addEventListener('click', () => {
+            messageBox.style.display = 'none';
+        });
+
+        // Add a new word/definition input pair
+        addPairButton.addEventListener('click', () => {
+            const inputGroup = document.createElement('div');
+            inputGroup.className = 'input-group flex items-center space-x-4';
+            inputGroup.innerHTML = `
+                <input type="text" placeholder="단어" class="word-input w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input type="text" placeholder="뜻" class="definition-input w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            `;
+            wordInputContainer.appendChild(inputGroup);
+        });
+
+        // Start the timer
+        function startTimer() {
+            timer = setInterval(() => {
+                timeElapsed++;
+                if (timeLimit > 0) {
+                    const remaining = timeLimit - timeElapsed;
+                    timeRemainingDisplay.textContent = `남은 시간: ${remaining}초`;
+                    timerDisplay.style.display = 'none';
+                    timeRemainingDisplay.style.display = 'inline';
+                    if (remaining <= 0) {
+                        endGame('timeup');
+                    }
+                } else {
+                    timerDisplay.textContent = `경과 시간: ${timeElapsed}초`;
+                    timerDisplay.style.display = 'inline';
+                    timeRemainingDisplay.style.display = 'none';
+                }
+            }, 1000);
+        }
+
+        // Stop the timer
+        function stopTimer() {
+            clearInterval(timer);
+        }
+        
+        // Reset the game to the input screen
+        function resetGame() {
+            stopTimer();
+            isGameRunning = false;
+            gameSection.classList.add('hidden');
+            inputSection.classList.remove('hidden');
+            // Reset input fields
+            wordInputContainer.innerHTML = `
+                <div class="input-group flex items-center space-x-4">
+                    <input type="text" placeholder="단어" class="word-input w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <input type="text" placeholder="뜻" class="definition-input w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            `;
+            timeLimitInput.value = 0;
+        }
+
+        // Fisher-Yates shuffle algorithm
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // Start the game
+        startGameButton.addEventListener('click', () => {
+            const wordInputs = document.querySelectorAll('.word-input');
+            const definitionInputs = document.querySelectorAll('.definition-input');
+            wordPairs = [];
+
+            wordInputs.forEach((wordInput, index) => {
+                const word = wordInput.value.trim();
+                const definition = definitionInputs[index].value.trim();
+                if (word && definition) {
+                    wordPairs.push({ word, definition });
+                }
+            });
+
+            if (wordPairs.length === 0) {
+                showMessage('단어와 뜻을 최소 1쌍 이상 입력해주세요.');
+                return;
+            }
+
+            timeLimit = parseInt(timeLimitInput.value, 10);
+            if (isNaN(timeLimit) || timeLimit < 0) {
+                timeLimit = 0;
+            }
+
+            isGameRunning = true;
+            setupGame();
+        });
+
+        // Setup the game board
+        function setupGame() {
+            cards = [];
+            wordPairs.forEach((pair, index) => {
+                const pairId = index;
+                cards.push({ text: pair.word, type: 'word', pairId });
+                cards.push({ text: pair.definition, type: 'definition', pairId });
+            });
+
+            shuffleArray(cards);
+            
+            cardGrid.innerHTML = '';
+            flippedCards = [];
+            matchedPairs = 0;
+            timeElapsed = 0;
+
+            // Set initial timer display
+            if (timeLimit > 0) {
+                timeRemainingDisplay.textContent = `남은 시간: ${timeLimit}초`;
+                timerDisplay.style.display = 'none';
+                timeRemainingDisplay.style.display = 'inline';
+            } else {
+                timerDisplay.textContent = '경과 시간: 0초';
+                timerDisplay.style.display = 'inline';
+                timeRemainingDisplay.style.display = 'none';
+            }
+            
+            stopTimer();
+            startTimer();
+
+            // Dynamic grid column sizing
+            const numWords = cards.length / 2;
+            let gridCols = 4;
+            if (numWords <= 3) {
+                gridCols = 3;
+            } else if (numWords > 6) {
+                gridCols = 6;
+            }
+            cardGrid.className = `grid grid-cols-${gridCols} gap-4 justify-center`;
+            
+            // Create and place cards
+            cards.forEach((cardData, index) => {
+                const cardContainer = document.createElement('div');
+                cardContainer.className = 'card-container';
+                const cardElement = document.createElement('div');
+                cardElement.className = 'card';
+                cardElement.dataset.index = index;
+                cardElement.dataset.pairId = cardData.pairId;
+                cardElement.dataset.type = cardData.type; // Add type data attribute for styling
+
+                cardElement.innerHTML = `
+                    <div class="front flex items-center justify-center p-2 text-sm md:text-base">${cardData.text}</div>
+                    <div class="back flex items-center justify-center text-2xl font-bold">?</div>
+                `;
+
+                cardElement.addEventListener('click', () => handleCardClick(cardElement));
+                cardContainer.appendChild(cardElement);
+                cardGrid.appendChild(cardContainer);
+            });
+
+            // Switch views
+            inputSection.classList.add('hidden');
+            gameSection.classList.remove('hidden');
+        }
+
+        // Card click handler
+        function handleCardClick(card) {
+            if (!isGameRunning || card.classList.contains('flipped') || flippedCards.length >= 2) {
+                return;
+            }
+
+            card.classList.add('flipped');
+            flippedCards.push(card);
+
+            if (flippedCards.length === 2) {
+                const [card1, card2] = flippedCards;
+
+                if (card1 === card2) {
+                    flippedCards = [];
+                    return;
+                }
+
+                if (card1.dataset.pairId === card2.dataset.pairId) {
+                    matchedPairs++;
+                    setTimeout(() => {
+                        card1.classList.add('hidden-card');
+                        card2.classList.add('hidden-card');
+                        flippedCards = [];
+                        if (matchedPairs === cards.length / 2) {
+                            endGame('success');
+                        }
+                    }, 800);
+                } else {
+                    setTimeout(() => {
+                        card1.classList.remove('flipped');
+                        card2.classList.remove('flipped');
+                        flippedCards = [];
+                    }, 1200);
+                }
+            }
+        }
+
+        // End the game
+        function endGame(status) {
+            stopTimer();
+            isGameRunning = false;
+            let message = '';
+            if (status === 'success') {
+                message = `축하합니다! 모든 짝을 맞췄습니다. \n경과 시간: ${timeElapsed}초`;
+            } else if (status === 'timeup') {
+                message = '시간이 초과되었습니다. 다음 기회에 도전해 보세요!';
+            }
+            setTimeout(() => {
+                showMessage(message);
+            }, 500);
+        }
+
+        // Restart the game
+        restartGameButton.addEventListener('click', () => {
+            if (isGameRunning) {
+                showMessage('게임을 다시 시작합니다.');
+            }
+            setupGame();
+        });
+        
+        // End the game and return to input screen
+        endGameButton.addEventListener('click', () => {
+            resetGame();
+        });
+    </script>
+</body>
+</html>
